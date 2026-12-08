@@ -5,7 +5,8 @@ News Post Studio as a free Windows desktop app. The interface and features are t
 
 ## Install (Windows 10/11, 64-bit)
 
-1. Open **Releases** and download `PhotoCreator-windows-x64.zip`.
+1. Open **Releases** and download `PhotoCreator-windows-x64.zip`. If there is no release yet, open
+   **Actions**, pick the newest successful run and download the artifact with the same name.
 2. Extract it to any folder.
 3. Run `PhotoCreator\PhotoCreator.exe`.
 
@@ -46,7 +47,8 @@ model. Nothing listens on a network port.
 
 ## Build and test
 
-GitHub Actions builds every push to `main`. Pushing a tag such as `v0.1.0` publishes a release.
+GitHub Actions builds every push to `main`. Creating a tag such as `v0.1.0` (for example on the
+Releases page) adds the built zip to that release.
 
 Locally you need Visual Studio 2022 Build Tools, CMake, the ONNX Runtime Windows x64 release and the
 WebView2 NuGet package:
