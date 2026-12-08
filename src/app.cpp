@@ -241,7 +241,9 @@ struct App {
     Worker worker;
 
     void finish_smoke(const std::wstring& message) {
-        std::ofstream(fs::path(smoke_result), std::ios::trunc) << std::string(message.begin(), message.end()) << '\n';
+        std::string line;
+        for (const wchar_t c : message) line += c < 128 ? static_cast<char>(c) : '?';
+        std::ofstream(fs::path(smoke_result), std::ios::trunc) << line << '\n';
         exit_code = message == L"OK" ? 0 : 1;
         DestroyWindow(window);
     }
