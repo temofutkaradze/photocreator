@@ -4,7 +4,11 @@
 //     --source DIR              read model pieces from a folder instead of downloading
 //     --image FILE W H OUT      raw RGBA input, writes raw alpha (otherwise a synthetic image)
 //     --runs N                  repeat inference to compare cold and warm times
+//     --gpu                     use the graphics card (falls back to the processor)
+//     --compare                 make the mask on both and print how much they differ
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -34,10 +38,13 @@ int main(int argc, char** argv) try {
     const std::filesystem::path models = argv[2];
     std::string source, image, output;
     int width = 640, height = 800, runs = 1;
+    bool gpu = false, compare = false;
     for (int i = 3; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--source" && i + 1 < argc) source = argv[++i];
         else if (arg == "--runs" && i + 1 < argc) runs = std::stoi(argv[++i]);
+        else if (arg == "--gpu") gpu = true;
+        else if (arg == "--compare") compare = true;
         else if (arg == "--image" && i + 4 < argc) {
             image = argv[++i];
             width = std::stoi(argv[++i]);
@@ -75,16 +82,30 @@ int main(int argc, char** argv) try {
     std::cout << "model ready " << since(start) << " s\n";
 
     pc::Engine engine;
-    start = std::chrono::steady_clock::now();
-    engine.load(path);
-    std::cout << "load " << since(start) << " s\n";
-
     std::vector<std::uint8_t> alpha;
+    std::string device, note;
     for (int i = 0; i < runs; ++i) {
         Ort::RunOptions options;
         start = std::chrono::steady_clock::now();
-        alpha = engine.segment(rgba.data(), width, height, options);
-        std::cout << "mask " << since(start) << " s\n";
+        alpha = engine.mask(path, gpu || compare, rgba.data(), width, height, options, cancelled, device, note);
+        std::cout << "mask " << since(start) << " s on " << device << (i == 0 ? " (includes loading)" : "") << '\n';
+        if (!note.empty()) std::cout << "graphics card not used: " << note << '\n';
+    }
+    if (compare) {
+        Ort::RunOptions options;
+        pc::Engine other;
+        const auto reference = other.mask(path, false, rgba.data(), width, height, options, cancelled, device, note);
+        if (reference.size() == alpha.size()) {
+            long long total = 0;
+            int largest = 0;
+            for (std::size_t i = 0; i < alpha.size(); ++i) {
+                const int difference = std::abs(int(alpha[i]) - int(reference[i]));
+                total += difference;
+                largest = std::max(largest, difference);
+            }
+            std::cout << "processor vs graphics card: mean difference " << double(total) / alpha.size()
+                      << " / 255, largest " << largest << " / 255\n";
+        }
     }
     if (alpha.size() != std::size_t(width) * height) throw std::runtime_error("wrong mask size");
     if (!output.empty()) {

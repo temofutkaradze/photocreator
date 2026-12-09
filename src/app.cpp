@@ -124,9 +124,9 @@ std::wstring take(LPWSTR text) {
 struct Job {
     long long id = 0;
     int width = 0, height = 0;
-    bool detail = false;
+    bool detail = false, gpu = false;
     std::vector<std::uint8_t> rgba, alpha;
-    std::string error;
+    std::string error, device, note;  // device: "cpu" or "gpu"; note: why the graphics card was not used
     std::atomic<bool> cancelled{false};
     std::atomic<int> stage{0};  // 0 waiting, 1 download, 2 compute
     std::atomic<int> percent{-1};
@@ -200,13 +200,15 @@ private:
         job.percent = -1;
         job.stage = 2;
         try {
-            engine.load(model);
+            job.alpha = engine.mask(model, job.gpu, job.rgba.data(), job.width, job.height, job.options, job.cancelled,
+                                    job.device, job.note);
         } catch (const Ort::Exception&) {
-            std::error_code ignored;
-            fs::remove(model, ignored);  // damaged on disk: download again next time
+            if (!engine.loaded() && !job.cancelled) {
+                std::error_code ignored;
+                fs::remove(model, ignored);  // damaged on disk: download again next time
+            }
             throw;
         }
-        job.alpha = engine.segment(job.rgba.data(), job.width, job.height, job.options);
     }
 
     fs::path models_;
@@ -257,10 +259,11 @@ struct App {
     }
 } app;
 
-Ref<ICoreWebView2WebResourceResponse> response(int status, const std::wstring& type, const void* data, std::size_t size) {
+Ref<ICoreWebView2WebResourceResponse> response(int status, const std::wstring& type, const void* data, std::size_t size,
+                                               const std::wstring& extra_headers = L"") {
     Ref<IStream> stream;
     *stream.put() = SHCreateMemStream(static_cast<const BYTE*>(data), static_cast<UINT>(size));
-    std::wstring headers = L"Content-Type: " + type + L"\r\nCache-Control: no-store\r\n";
+    std::wstring headers = L"Content-Type: " + type + L"\r\nCache-Control: no-store\r\n" + extra_headers;
     if (type.rfind(L"text/html", 0) == 0)
         headers += L"Content-Security-Policy: default-src 'self'; img-src 'self' blob: data:; "
                    L"style-src 'self' 'unsafe-inline'; object-src 'none'\r\n";
@@ -356,6 +359,7 @@ HRESULT on_request(ICoreWebView2WebResourceRequestedEventArgs* args) {
             job->width = int(width);
             job->height = int(height);
             job->detail = query.find(L"quality=detail") != std::wstring::npos;
+            job->gpu = query.find(L"device=gpu") != std::wstring::npos;
             Ref<IStream> content;
             request->get_Content(content.put());
             if (!read_stream(content.get(), job->rgba, std::size_t(width * height * 4)))
@@ -381,8 +385,13 @@ void complete_jobs() {
     for (const auto& job : done) {
         const auto found = app.pending.find(job->id);
         if (found == app.pending.end()) continue;
+        // Which processor made the mask, and why the graphics card was skipped (plain ASCII, one line).
+        std::wstring note;
+        for (const char c : job->note.substr(0, 160)) note += (c >= 32 && c < 127) ? wchar_t(c) : L' ';
+        const std::wstring info = std::wstring(L"X-Device: ") + (job->device == "gpu" ? L"gpu" : L"cpu") +
+                                  L"\r\nX-Device-Note: " + note + L"\r\n";
         const auto value = job->error.empty() && !job->cancelled
-                               ? response(200, L"application/octet-stream", job->alpha.data(), job->alpha.size())
+                               ? response(200, L"application/octet-stream", job->alpha.data(), job->alpha.size(), info)
                                : text_response(500, job->error.empty() ? "cancelled" : job->error);
         found->second.args->put_Response(value.get());
         found->second.deferral->Complete();

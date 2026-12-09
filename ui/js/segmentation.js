@@ -3,7 +3,8 @@
 let nextJob = Date.now();
 export class Segmenter {
   cancel() { if (this.active) this.active.cancel(); }
-  async run(input, quality, progress) {
+  async run(input, quality, progress, device = 'cpu') {
+    this.details = '';
     this.cancel();
     const job = ++nextJob, controller = new AbortController();
     const active = { cancel: () => {
@@ -23,9 +24,11 @@ export class Segmenter {
     let timedOut = false;
     const timeout = setTimeout(() => { timedOut = true; active.cancel(); }, 600000);
     try {
-      const response = await fetch(`/api/segment?job=${job}&w=${input.width}&h=${input.height}&quality=${quality === 'detail' ? 'detail' : 'compact'}`,
+      const response = await fetch(`/api/segment?job=${job}&w=${input.width}&h=${input.height}&quality=${quality === 'detail' ? 'detail' : 'compact'}&device=${device === 'gpu' ? 'gpu' : 'cpu'}`,
         { method: 'POST', body: input.rgba, signal: controller.signal });
       if (!response.ok) throw Error(`Automatic masking failed: ${(await response.text()).slice(0, 350)} Use an imported mask or manual correction.`);
+      const used = response.headers.get('X-Device'), note = response.headers.get('X-Device-Note')?.trim();
+      if (device === 'gpu') this.details = used === 'gpu' ? ' (graphics card)' : ` (processor; graphics card not used${note ? ': ' + note : ''})`;
       const alpha = new Uint8Array(await response.arrayBuffer());
       if (controller.signal.aborted) throw new DOMException('Processing cancelled', 'AbortError');
       return alpha;

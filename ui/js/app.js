@@ -12,6 +12,8 @@ import { CircleList } from './circle-list.js';
 const $=id=>document.getElementById(id);
 export const state=createState();
 const renderer=new Renderer(),segmenter=new Segmenter();
+try{if(localStorage.getItem('device')==='gpu')$('device').value='gpu';}catch{/* default: processor */}
+$('device').onchange=()=>{try{localStorage.setItem('device',$('device').value);}catch{/* not remembered */}};
 let mode='layout',plain=false,frame=0,busy=false,exporting=false,jobRevision=0;
 let pendingMasks=[],draining=false,queueRevision=0;
 const editor=new MaskEditor($('mask-editor'),()=>{sync();draw();});
@@ -107,12 +109,12 @@ async function process(key,target){
     const started=performance.now();
     const alpha=await segmenter.run(input,$('quality').value,p=>{
       if(id===jobRevision)status(`${p.downloading?'Downloading model':'Processing on your device'}${p.percent!==null?' · '+p.percent+'%':''}. You can cancel safely.`);
-    });
+    },$('device').value);
     if(id!==jobRevision||revision!==target.revision)return;
     const mask=maskFromAlpha(alpha,input.width,input.height,source,input.region);
     if(id!==jobRevision||revision!==target.revision){mask.dispose();return;}
     installMask(target,mask);
-    status(`${key==='circle'?target.label:'Shared background'} mask ready in ${((performance.now()-started)/1000).toFixed(1)}s. Enable ${key==='circle'?'Circle Pop-out':'Smart Foreground on the intended circles'} and inspect edges. Refine repairs the mask without changing photo pixels.`);
+    status(`${key==='circle'?target.label:'Shared background'} mask ready in ${((performance.now()-started)/1000).toFixed(1)}s${segmenter.details}. Enable ${key==='circle'?'Circle Pop-out':'Smart Foreground on the intended circles'} and inspect edges. Refine repairs the mask without changing photo pixels.`);
     return true;
   }catch(error){if(id===jobRevision)status(error.name==='AbortError'?'Processing cancelled. Your previous mask is safe.':error.message,error.name!=='AbortError');}
   finally{if(id===jobRevision){busy=false;sync();}}

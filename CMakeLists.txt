@@ -38,6 +38,11 @@ if(ORT_DIR)
   endif()
 endif()
 
+# The graphics card option needs the DirectML build of ONNX Runtime (see the build workflow).
+if(ORT_DIR AND EXISTS "${ORT_DIR}/include/dml_provider_factory.h" AND EXISTS "${ORT_DIR}/lib/DirectML.dll")
+  set(HAVE_DIRECTML ON)
+endif()
+
 if(WIN32 AND ORT_DIR AND WEBVIEW2_DIR)
   add_executable(PhotoCreator WIN32 src/app.cpp)
   target_include_directories(PhotoCreator PRIVATE "${WEBVIEW2_DIR}/build/native/include")
@@ -49,10 +54,22 @@ if(WIN32 AND ORT_DIR AND WEBVIEW2_DIR)
 
   install(TARGETS PhotoCreator RUNTIME DESTINATION .)
   install(FILES "${ORT_DIR}/lib/onnxruntime.dll" LICENSE README.md DESTINATION .)
+  if(HAVE_DIRECTML)
+    install(FILES "${ORT_DIR}/lib/DirectML.dll" DESTINATION .)
+  endif()
   install(FILES "${ORT_DIR}/LICENSE" DESTINATION . RENAME ONNXRUNTIME-LICENSE.txt)
   install(FILES "${ORT_DIR}/ThirdPartyNotices.txt" DESTINATION . RENAME ONNXRUNTIME-ThirdPartyNotices.txt)
   install(DIRECTORY ui DESTINATION .)
   # onnxruntime.dll needs the Visual C++ runtime; ship it so nothing else must be installed.
   set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
   include(InstallRequiredSystemLibraries)
+endif()
+
+if(HAVE_DIRECTML AND WIN32)
+  foreach(target photocreator-cli PhotoCreator)
+    if(TARGET ${target})
+      add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ORT_DIR}/lib/DirectML.dll" $<TARGET_FILE_DIR:${target}>)
+    endif()
+  endforeach()
 endif()
