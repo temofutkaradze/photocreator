@@ -34,12 +34,25 @@ Measured on a 2-core Linux cloud machine with a 1280×1280 photo. Your computer 
   and back would cost more than it saves.
 - Masking needs about 1–1.2 GB of free memory.
 
+## Graphics card option
+
+Under **Processing on** you can choose **Graphics card (GPU)**. It is off by default; the processor is
+used unless you switch it on (the choice is remembered). The graphics card runs the same model through
+Microsoft DirectML, so the mask has the same quality (tiny rounding differences are possible).
+
+- If the graphics card cannot be used (no suitable adapter, unsupported model operation, an invalid
+  result), the app repeats the work on the processor automatically and the status line says so.
+- It helps most in **Detailed** mode. **Compact** uses an 8-bit quantised model, which DirectML supports
+  only partly, so it may be no faster there.
+- Not measured on real hardware yet: the build machine has no graphics card. An old integrated GPU
+  (for example Intel HD 520) may be slower than the processor. Try both and keep whichever is faster.
+
 ## How it is built
 
 | Part | Technology |
 |---|---|
 | Window and interface | C++ host with Microsoft Edge WebView2, `ui/` (HTML, CSS, JavaScript) |
-| Masking | C++, ONNX Runtime 1.22 on the CPU, ISNet |
+| Masking | C++, ONNX Runtime 1.22 (CPU, optional DirectML GPU), ISNet |
 | Build | CMake, GitHub Actions |
 
 `src/app.cpp` serves the interface to the window and answers `/api/segment`. `src/engine.cpp` runs the

@@ -65,6 +65,10 @@ std::vector<std::uint8_t> Engine::mask(const std::filesystem::path& model, bool 
         } catch (const std::exception& error) {
             if (cancelled) throw;
             note = error.what();
+            // ONNX Runtime prefixes its messages with a source path; keep only the readable part.
+            const auto at = note.find("tid(");
+            const auto close = at == std::string::npos ? at : note.find(") ", at);
+            if (close != std::string::npos) note = note.substr(close + 2);
             unload();
         }
     }
